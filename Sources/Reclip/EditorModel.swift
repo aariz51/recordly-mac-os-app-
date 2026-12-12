@@ -82,6 +82,8 @@ final class EditorModel: ObservableObject {
     @Published var gifLoop = true
     @Published var gifBounce = false
     @Published var writeCaptionSidecars = false
+    /// Ask where to save instead of writing beside the source recording.
+    @Published var chooseDestination = false
 
     // MARK: Session state
 
@@ -95,6 +97,10 @@ final class EditorModel: ObservableObject {
     @Published var selectedSpeedIndex: Int?
     @Published var cursorTrack: CursorTrack?
     @Published var webcamFrames = WebcamFrames()
+    /// Audio envelope for the timeline's clip lane.
+    @Published var audioPeaks = AudioPeaks()
+    /// The visible window over the clip (timeline zoom + scroll).
+    @Published var viewport = TimelineViewport()
     @Published var isDirty = false
     @Published var canUndo = false
     @Published var canRedo = false

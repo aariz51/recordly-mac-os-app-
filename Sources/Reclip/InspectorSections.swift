@@ -45,7 +45,7 @@ struct SceneSection: View {
                 Button {
                     chooseWallpaper()
                 } label: {
-                    Label("Image…", systemImage: "photo")
+                    Label(L("Image…"), systemImage: "photo")
                 }
                 .buttonStyle(ActionButtonStyle(variant: .secondary, fullWidth: false))
 
@@ -54,7 +54,7 @@ struct SceneSection: View {
                         model.style.backgroundImage = nil
                         commit()
                     } label: {
-                        Label("Remove", systemImage: "xmark")
+                        Label(L("Remove"), systemImage: "xmark")
                     }
                     .buttonStyle(ActionButtonStyle(variant: .quiet, fullWidth: false))
                     .transition(.rise(reduce, distance: 4))
@@ -66,7 +66,7 @@ struct SceneSection: View {
             ValueSlider(title: "Background blur", value: $model.style.backgroundBlur, range: 0...1,
                         format: { $0 < 0.01 ? "Off" : String(format: "%.0f%%", $0 * 100) },
                         onCommit: commit)
-            Text("Blurs the footage itself into the backdrop, instead of using a colour.")
+            Text(L("Blurs the footage itself into the backdrop, instead of using a colour."))
                 .captionType()
                 .foregroundStyle(.secondary)
         }
@@ -85,7 +85,7 @@ struct SceneSection: View {
                                         : nil
                                      commit()
                                  })) {
-                Text("Independent padding").controlLabelType()
+                Text(L("Independent padding")).controlLabelType()
             }
             .toggleStyle(.switch)
             .controlSize(.small)
@@ -119,7 +119,7 @@ struct SceneSection: View {
 
             Toggle(isOn: Binding(get: { model.style.squircleCorners },
                                  set: { model.style.squircleCorners = $0; commit() })) {
-                Text("Continuous corners").controlLabelType()
+                Text(L("Continuous corners")).controlLabelType()
             }
             .toggleStyle(.switch)
             .controlSize(.small)
@@ -154,11 +154,11 @@ struct SceneSection: View {
                           trailing: model.style.crop.hasCrop ? "Trimmed" : nil)
             CropPad(crop: $model.style.crop, onCommit: commit)
             HStack {
-                Text("Drag an edge to trim the recorded frame.")
+                Text(L("Drag an edge to trim the recorded frame."))
                     .captionType()
                     .foregroundStyle(.secondary)
                 Spacer(minLength: Space.s)
-                Button("Reset") {
+                Button(L("Reset")) {
                     model.style.crop = .zero
                     commit()
                 }
@@ -238,7 +238,7 @@ struct ZoomSection: View {
                     _ = model.addZoom(at: model.playhead)
                     commit()
                 } label: {
-                    Label("Add at playhead", systemImage: "plus")
+                    Label(L("Add at playhead"), systemImage: "plus")
                 }
                 .buttonStyle(ActionButtonStyle(variant: .secondary, fullWidth: false))
                 .keyboardShortcut("z", modifiers: [])
@@ -246,7 +246,7 @@ struct ZoomSection: View {
                 Button {
                     suggestFromCursor()
                 } label: {
-                    Label("Suggest", systemImage: "wand.and.stars")
+                    Label(L("Suggest"), systemImage: "wand.and.stars")
                 }
                 .buttonStyle(ActionButtonStyle(variant: .secondary, fullWidth: false))
                 .disabled(model.cursorTrack == nil)
@@ -301,7 +301,7 @@ struct ZoomSection: View {
                     model.deleteSelectedZoom()
                     commit()
                 } label: {
-                    Label("Delete zoom", systemImage: "trash")
+                    Label(L("Delete zoom"), systemImage: "trash")
                 }
                 .buttonStyle(ActionButtonStyle(variant: .secondary, fullWidth: false))
             }
@@ -319,7 +319,7 @@ struct ZoomSection: View {
                         model.zoom.apply(preset: p)
                         commit()
                     } label: {
-                        Text(p.label)
+                        Text(L(p.label))
                     }
                     .buttonStyle(ActionButtonStyle(variant: .secondary, fullWidth: false))
                     .help(p.summary)
@@ -390,6 +390,8 @@ struct RegionRow: View {
     let select: () -> Void
     let delete: () -> Void
 
+    @State private var hovering = false
+
     var body: some View {
         HStack(spacing: Space.s) {
             Button(action: select) {
@@ -410,15 +412,25 @@ struct RegionRow: View {
                 Image(systemName: "trash").font(.system(size: 10, weight: .semibold))
             }
             .buttonStyle(ActionButtonStyle(variant: .quiet, fullWidth: false))
-            .accessibilityLabel("Delete \(title)")
+            .accessibilityLabel(L("Delete %@", L(title)))
         }
         .padding(.vertical, 4)
         .padding(.horizontal, Space.s)
-        .background(isSelected ? Palette.accent.opacity(0.15) : Color.primary.opacity(0.05),
+        .background(isSelected ? Palette.accent.opacity(0.15)
+                               : Color.primary.opacity(hovering ? 0.09 : 0.05),
                     in: RoundedRectangle(cornerRadius: Radius.inset, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: Radius.inset, style: .continuous)
                 .strokeBorder(Palette.accent, lineWidth: isSelected ? 1 : 0))
+        // These rows are the list half of a list/timeline pair, and the timeline
+        // half answers to the pointer. A row that only responds once clicked reads
+        // as a label that happens to be tappable. Selection is a fill swap, not an
+        // entrance, so both it and hover take the hover curve.
+        .onHover { hovering = $0 }
+        .animation(Motion.hover, value: hovering)
+        .animation(Motion.hover, value: isSelected)
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
     }
 }
 
@@ -473,11 +485,14 @@ struct CursorSection: View {
                 SectionHeader(title: "Motion")
                 ValueSlider(title: "Smoothing", value: $model.cursorStyle.smoothing, range: 0...2,
                             format: { $0 < 0.02 ? "Off" : String(format: "%.2f", $0) }, onCommit: commit)
-                Text("Runs the recorded path through a spring, so the pointer glides instead of stepping between samples.")
+                Text(L("Runs the recorded path through a spring, so the pointer glides instead of stepping between samples."))
                     .captionType()
                     .foregroundStyle(.secondary)
                 ValueSlider(title: "Sway", value: $model.cursorStyle.sway, range: 0...2,
                             format: { $0 < 0.02 ? "Off" : String(format: "%.2f", $0) }, onCommit: commit)
+                ToggleRow(title: "Loop path",
+                          subtitle: "Replays the recorded cursor path when it runs out, instead of parking the pointer.",
+                          isOn: $model.cursorStyle.loop, emphasis: .control, onChange: commit)
             }
         }
     }
@@ -594,7 +609,7 @@ struct WebcamSection: View {
                     model.webcam.sourcePath = nil
                     Task { await model.reloadWebcamFrames() }
                     commit()
-                } label: { Label("Use the clip's own recording", systemImage: "arrow.uturn.backward") }
+                } label: { Label(L("Use the clip's own recording"), systemImage: "arrow.uturn.backward") }
                     .buttonStyle(ActionButtonStyle(variant: .quiet, fullWidth: false))
             }
         }
@@ -655,7 +670,7 @@ struct WebcamSection: View {
                         format: { String(format: "%+.2f", $0) }, onCommit: commit)
             ValueSlider(title: "Sync offset", value: $model.webcam.timeOffset, range: -2...2,
                         format: { String(format: "%+.2fs", $0) }, onCommit: commit)
-            Text("Shifts the webcam track against the screen recording, if they drifted apart.")
+            Text(L("Shifts the webcam track against the screen recording, if they drifted apart."))
                 .captionType()
                 .foregroundStyle(.secondary)
         }

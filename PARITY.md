@@ -181,7 +181,7 @@ a path error.
 | Project browser / recents | ✅ | `RecentProjects` — 8 most recent, de-duplicated, dead paths dropped on read; shown on the launch screen |
 | Autosave / crash recovery of edits | ❌ | saves are explicit |
 | Theme (light/dark/system) | ✅ | in-app override via `AppTheme`, applied through `NSApp.appearance` so AppKit panels follow too |
-| 9-locale i18n | ✅ | `Localization` + 9 `.lproj` tables (313 strings each); switching is instant, no relaunch |
+| 9-locale i18n | ✅ | `Localization` + 9 `.lproj` tables (332 strings each); switching is instant, no relaunch |
 | Auto-update | ⛔ | App Store handles updates |
 
 ### 9b. How the localization works
@@ -242,4 +242,4 @@ than a literal port:
   plus user-supplied images — third-party image assets aren't redistributable here.
 - **Encoding:** WebCodecs/muxer/decoder plumbing is subsumed by AVFoundation.
 
-_Refreshed after the UI-wiring pass; 213 tests green._
+_Refreshed after the i18n pass; 263 tests green._

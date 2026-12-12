@@ -15,6 +15,10 @@ enum EditorWindow {
     private static var open: [String: NSWindow] = [:]
 
     static func show(for url: URL) {
+        // Every path into the editor lands here — Finder, the recents list, the open panel
+        // and the just-recorded card — so this is the one place recents need updating.
+        RecentProjects().remember(url)
+
         // Re-opening the same clip should raise the window you already have,
         // not stack a second copy of it.
         if let existing = open[url.path] {

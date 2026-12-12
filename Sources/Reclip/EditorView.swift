@@ -8,6 +8,9 @@ struct EditorView: View {
     var onClose: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduce
+    /// Observed so a language switch redraws the editor too. The editor lives in its
+    /// own NSWindow, so it is a separate tree from ContentView and needs its own.
+    @ObservedObject private var loc = Localization.shared
 
     @StateObject private var model: EditorModel
     @State private var player = AVPlayer()
@@ -48,6 +51,7 @@ struct EditorView: View {
             inspector
                 .frame(width: 320)
         }
+        .id(loc.language)
         .frame(minWidth: 1140, idealWidth: 1300, minHeight: 720, idealHeight: 820)
         .background { shortcutHost }
         .task { await firstLoad() }
@@ -184,7 +188,7 @@ struct EditorView: View {
             if !didLoad {
                 VStack(spacing: Space.m) {
                     ProgressView().controlSize(.small)
-                    Text("Building preview…")
+                    Text(L("Building preview…"))
                         .captionType()
                         .foregroundStyle(.secondary)
                 }
@@ -217,26 +221,26 @@ struct EditorView: View {
                 Image(systemName: "gobackward.5").frame(width: 14)
             }
             .buttonStyle(PressableStyle())
-            .help("Back five seconds")
+            .help(L("Back five seconds"))
 
             Button(action: togglePlayback) {
                 HStack(spacing: 6) {
                     Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
                         .frame(width: 9)
-                    Text(model.isPlaying ? "Playing" : "Paused")
+                    Text(model.isPlaying ? L("Playing") : L("Paused"))
                         .fixedSize()
                         .frame(width: 46, alignment: .leading)
                 }
                 .contentShape(Capsule())
             }
             .buttonStyle(PressableStyle())
-            .help("Play or pause the preview (Space)")
+            .help(L("Play or pause the preview (Space)"))
 
             Button { skip(by: 5) } label: {
                 Image(systemName: "goforward.5").frame(width: 14)
             }
             .buttonStyle(PressableStyle())
-            .help("Forward five seconds")
+            .help(L("Forward five seconds"))
         }
         .captionType()
         .foregroundStyle(.white.opacity(0.85))
@@ -255,7 +259,7 @@ struct EditorView: View {
             .buttonStyle(PressableStyle())
             .disabled(!model.canUndo)
             .opacity(model.canUndo ? 1 : 0.35)
-            .help("Undo (⌘Z)")
+            .help(L("Undo (⌘Z)"))
 
             Button { if model.redo() { scheduleRebuild() } } label: {
                 Image(systemName: "arrow.uturn.forward").frame(width: 14)
@@ -263,10 +267,15 @@ struct EditorView: View {
             .buttonStyle(PressableStyle())
             .disabled(!model.canRedo)
             .opacity(model.canRedo ? 1 : 0.35)
-            .help("Redo (⇧⌘Z)")
+            .help(L("Redo (⇧⌘Z)"))
         }
         .captionType()
         .foregroundStyle(.white.opacity(0.85))
+        // Undo and redo cross between available and not constantly while editing,
+        // and the dim was landing as a hard cut. It is a colour change, so it
+        // takes the hover curve — the same rung of motion as every other one.
+        .animation(Motion.hover, value: model.canUndo)
+        .animation(Motion.hover, value: model.canRedo)
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
         .chrome(Capsule(), material: .ultraThinMaterial,
@@ -336,8 +345,8 @@ struct EditorView: View {
                         Circle()
                             .fill(Palette.warning)
                             .frame(width: 6, height: 6)
-                            .help("Unsaved changes")
-                            .accessibilityLabel("Unsaved changes")
+                            .help(L("Unsaved changes"))
+                            .accessibilityLabel(L("Unsaved changes"))
                     }
                 }
                 Text(sourceURL.lastPathComponent)
@@ -353,8 +362,8 @@ struct EditorView: View {
                     .font(.system(size: 11, weight: .semibold))
             }
             .buttonStyle(ActionButtonStyle(variant: .quiet, fullWidth: false))
-            .help("Keyboard shortcuts (⌘/)")
-            .accessibilityLabel("Keyboard shortcuts")
+            .help(L("Keyboard shortcuts (⌘/)"))
+            .accessibilityLabel(L("Keyboard shortcuts"))
 
             Button(action: onClose) {
                 Image(systemName: "xmark")
@@ -362,8 +371,8 @@ struct EditorView: View {
             }
             .buttonStyle(ActionButtonStyle(variant: .quiet, fullWidth: false))
             .keyboardShortcut("w", modifiers: .command)
-            .help("Close editor (⌘W)")
-            .accessibilityLabel("Close editor")
+            .help(L("Close editor (⌘W)"))
+            .accessibilityLabel(L("Close editor"))
         }
         .padding(.horizontal, Space.l)
         .padding(.top, Space.l)
@@ -385,12 +394,12 @@ struct EditorView: View {
                         ProgressView()
                             .controlSize(.small)
                             .tint(.white)
-                        Text(exportProgress.map { "Rendering \(Int($0 * 100))%" } ?? "Rendering…")
+                        Text(exportProgress.map { L("Rendering %d%%", Int($0 * 100)) } ?? L("Rendering…"))
                             .contentTransition(.numericText())
                             .monospacedDigit()
                     }
                 } else {
-                    Label("Export \(model.format.rawValue)", systemImage: model.format.symbol)
+                    Label(L("Export %@", model.format.rawValue), systemImage: model.format.symbol)
                 }
             }
             .buttonStyle(ActionButtonStyle(variant: .prominent))
@@ -404,7 +413,7 @@ struct EditorView: View {
 
             if let exportedURL {
                 Button { NSWorkspace.shared.activateFileViewerSelecting([exportedURL]) } label: {
-                    Label("Reveal in Finder", systemImage: "folder")
+                    Label(L("Reveal in Finder"), systemImage: "folder")
                 }
                 .buttonStyle(ActionButtonStyle(variant: .secondary))
                 .transition(.rise(reduce, distance: 4))
@@ -427,6 +436,8 @@ struct EditorView: View {
     private func firstLoad() async {
         model.cursorTrack = CursorTrack.load(besides: sourceURL)
         model.webcamFrames = await WebcamOverlay.load(for: sourceURL)
+        // The waveform is only a timeline decoration, so it must never gate the preview.
+        Task { model.audioPeaks = await AudioPeaks.load(from: sourceURL) }
 
         let asset = AVURLAsset(url: sourceURL)
         model.duration = (try? await asset.load(.duration))?.seconds ?? 0
@@ -495,6 +506,12 @@ struct EditorView: View {
             model.playhead = model.trimStart + out * model.speed
             let running = player.rate > 0
             if running != model.isPlaying { model.isPlaying = running }
+            // Zoomed in, the playhead would otherwise run off the edge and the timeline
+            // would sit showing a stretch nothing is happening in.
+            if running, model.viewport.zoom > 1.001 {
+                model.viewport = model.viewport.scrolledToReveal(model.playhead,
+                                                                 duration: model.duration)
+            }
         }
     }
 
@@ -542,7 +559,7 @@ struct EditorView: View {
             if wasPlaying { player.play() }
             if status?.kind == .error { status = nil }
         } catch {
-            status = Status(.error, "Preview error: \(error.localizedDescription)")
+            status = Status(.error, L("Preview error: %@", error.localizedDescription))
         }
     }
 
@@ -553,9 +570,15 @@ struct EditorView: View {
         exportProgress = nil
         exportedURL = nil
         let isGif = model.format == .gif
-        status = Status(.status, isGif ? "Rendering GIF…" : "Rendering MP4…")
-        let out = sourceURL.deletingPathExtension()
+        let suggested = sourceURL.deletingPathExtension()
             .appendingPathExtension(isGif ? "styled.gif" : "styled.mp4")
+        guard let out = model.chooseDestination ? savePanelURL(suggesting: suggested) : suggested else {
+            // Cancelling the save panel cancels the export — nothing has been rendered yet.
+            isExporting = false
+            status = nil
+            return
+        }
+        status = Status(.status, isGif ? L("Rendering GIF…") : L("Rendering MP4…"))
         let trim = model.trimRange()
         let report: @Sendable (Double) -> Void = { value in
             Task { @MainActor in exportProgress = value }
@@ -597,12 +620,21 @@ struct EditorView: View {
                 writeSidecars(besides: out)
             }
             exportedURL = out
-            status = Status(.success, "Saved \(out.lastPathComponent)")
+            status = Status(.success, L("Saved %@", out.lastPathComponent))
         } catch {
-            status = Status(.error, "Export failed: \(error.localizedDescription)")
+            status = Status(.error, L("Export failed: %@", error.localizedDescription))
         }
         isExporting = false
         exportProgress = nil
+    }
+
+    /// A save panel seeded with the name the export would otherwise have taken.
+    private func savePanelURL(suggesting url: URL) -> URL? {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = url.lastPathComponent
+        panel.directoryURL = url.deletingLastPathComponent()
+        panel.canCreateDirectories = true
+        return panel.runModal() == .OK ? panel.url : nil
     }
 
     private func writeSidecars(besides output: URL) {

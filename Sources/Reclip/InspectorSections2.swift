@@ -67,7 +67,7 @@ struct CaptionsSection: View {
                     model.captionSettings.enabled = false
                     commit()
                 } label: {
-                    Label("Clear captions", systemImage: "trash")
+                    Label(L("Clear captions"), systemImage: "trash")
                 }
                 .buttonStyle(ActionButtonStyle(variant: .quiet, fullWidth: false))
             }
@@ -106,7 +106,7 @@ struct CaptionsSection: View {
                                 Image(systemName: "pencil").font(.system(size: 10, weight: .semibold))
                             }
                             .buttonStyle(ActionButtonStyle(variant: .quiet, fullWidth: false))
-                            .accessibilityLabel("Edit cue")
+                            .accessibilityLabel(L("Edit cue"))
                         }
                     }
                     .padding(.vertical, 4)
@@ -141,6 +141,13 @@ struct CaptionsSection: View {
             if model.captionSettings.animation != .off {
                 ValueSlider(title: "Animation time", value: $model.captionSettings.animationDuration,
                             range: 0.05...0.8, format: { String(format: "%.2fs", $0) }, onCommit: commit)
+            }
+            ToggleRow(title: "Karaoke highlight",
+                      subtitle: "Lights each word as it is spoken. Word timings are spread across the cue.",
+                      isOn: $model.captionSettings.karaoke, emphasis: .control, onChange: commit)
+            if model.captionSettings.karaoke {
+                ColorRow(title: "Highlight colour", rgba: $model.captionSettings.karaokeRGBA,
+                         onCommit: commit)
             }
         }
     }
@@ -207,11 +214,11 @@ struct FontRow: View {
 
     var body: some View {
         HStack {
-            Text("Font").controlLabelType()
+            Text(L("Font")).controlLabelType()
             Spacer(minLength: Space.s)
             Picker("", selection: Binding(get: { fontName },
                                           set: { fontName = $0; onCommit() })) {
-                Text("Default").tag("")
+                Text(L("Default")).tag("")
                 Divider()
                 ForEach(families, id: \.self) { Text($0).tag($0) }
             }
@@ -219,7 +226,7 @@ struct FontRow: View {
             .frame(maxWidth: 150)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Font")
+        .accessibilityLabel(L("Font"))
     }
 }
 
@@ -255,7 +262,7 @@ struct AnnotationsSection: View {
                     } label: {
                         VStack(spacing: 3) {
                             Image(systemName: opt.symbol).font(.system(size: 13, weight: .medium))
-                            Text(opt.label).font(.system(size: 9, weight: .medium))
+                            Text(L(opt.label)).microType()
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 7)
@@ -264,7 +271,7 @@ struct AnnotationsSection: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(PressableStyle())
-                    .help("Add a \(opt.label.lowercased()) annotation at the playhead")
+                    .help(L("Add a %@ annotation at the playhead", L(opt.label).lowercased()))
                 }
             }
 
@@ -285,7 +292,7 @@ struct AnnotationsSection: View {
                                   })
                     }
                 }
-                Text("Tab cycles through annotations under the playhead.")
+                Text(L("Tab cycles through annotations under the playhead."))
                     .captionType()
                     .foregroundStyle(.secondary)
             }
@@ -314,7 +321,7 @@ struct AnnotationsSection: View {
                     model.deleteSelectedAnnotation()
                     commit()
                 } label: {
-                    Label("Delete annotation", systemImage: "trash")
+                    Label(L("Delete annotation"), systemImage: "trash")
                 }
                 .buttonStyle(ActionButtonStyle(variant: .secondary, fullWidth: false))
             }
@@ -337,17 +344,17 @@ struct AnnotationsSection: View {
         VStack(alignment: .leading, spacing: Space.m) {
             VStack(alignment: .leading, spacing: Space.xs) {
                 ControlLabel(title: "Text")
-                TextField("Caption text", text: bindText(a))
+                TextField(L("Caption text"), text: bindText(a))
                     .textFieldStyle(.roundedBorder)
                     .onSubmit(commit)
             }
             ValueSlider(title: "Size", value: bind(a, \.fontFraction), range: 0.02...0.16,
                         format: { String(format: "%.1f%%", $0 * 100) }, onCommit: commit)
             FontRow(fontName: bindString(a, \.fontName), onCommit: commit)
-            Toggle(isOn: bindBool(a, \.bold)) { Text("Bold").controlLabelType() }
+            Toggle(isOn: bindBool(a, \.bold)) { Text(L("Bold")).controlLabelType() }
                 .toggleStyle(.switch).controlSize(.small).tint(Palette.accent)
             ColorRow(title: "Text colour", rgba: bindRGBA(a, \.textColorRGBA), onCommit: commit)
-            Toggle(isOn: bindBool(a, \.showBackground)) { Text("Background pill").controlLabelType() }
+            Toggle(isOn: bindBool(a, \.showBackground)) { Text(L("Background pill")).controlLabelType() }
                 .toggleStyle(.switch).controlSize(.small).tint(Palette.accent)
             if a.showBackground {
                 ColorRow(title: "Pill colour", rgba: bindRGBA(a, \.bgColorRGBA), onCommit: commit)
@@ -523,7 +530,7 @@ struct AudioSection: View {
                             ? nil : "\(model.style.audioVolumeRegions.count)")
             Button {
                 addRegion()
-            } label: { Label("Add at playhead", systemImage: "plus") }
+            } label: { Label(L("Add at playhead"), systemImage: "plus") }
                 .buttonStyle(ActionButtonStyle(variant: .secondary, fullWidth: false))
                 .disabled(audioTrackCount == 0)
 
@@ -546,7 +553,7 @@ struct AudioSection: View {
                                     Image(systemName: "trash").font(.system(size: 10, weight: .semibold))
                                 }
                                 .buttonStyle(ActionButtonStyle(variant: .quiet, fullWidth: false))
-                                .accessibilityLabel("Delete volume region")
+                                .accessibilityLabel(L("Delete volume region"))
                             }
                             ValueSlider(title: "Level", value: Binding(
                                             get: { model.style.audioVolumeRegions[i].volume },
@@ -594,7 +601,7 @@ struct AudioSection: View {
     private var routingGroup: some View {
         VStack(alignment: .leading, spacing: Space.m) {
             SectionHeader(title: "Routing")
-            Text("This clip has separate system and microphone tracks, so each can be mixed on its own.")
+            Text(L("This clip has separate system and microphone tracks, so each can be mixed on its own."))
                 .captionType()
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -619,7 +626,7 @@ struct AudioSection: View {
                         format: { String(format: "%.0f%%", $0 * 100) }, onCommit: commit)
 
             if model.style.audioRouting != nil {
-                Button("Reset routing") {
+                Button(L("Reset routing")) {
                     model.style.audioRouting = nil
                     commit()
                 }
@@ -666,11 +673,12 @@ struct ClipSection: View {
                         range: 0...max(model.duration, 1),
                         format: { TrimBar.timeLabel($0) }, onCommit: commit)
             HStack {
-                Text("\(TrimBar.timeLabel(model.trimEnd - model.trimStart)) kept of \(TrimBar.timeLabel(model.duration))")
+                Text(L("%@ kept of %@", TrimBar.timeLabel(model.trimEnd - model.trimStart),
+                          TrimBar.timeLabel(model.duration)))
                     .captionType()
                     .foregroundStyle(.secondary)
                 Spacer(minLength: Space.s)
-                Button("Reset") {
+                Button(L("Reset")) {
                     model.trimStart = 0
                     model.trimEnd = model.duration
                     commit()
@@ -681,7 +689,7 @@ struct ClipSection: View {
             Button {
                 model.splitAtPlayhead()
                 commit()
-            } label: { Label("Trim to playhead", systemImage: "scissors") }
+            } label: { Label(L("Trim to playhead"), systemImage: "scissors") }
                 .buttonStyle(ActionButtonStyle(variant: .secondary, fullWidth: false))
         }
     }
@@ -695,7 +703,7 @@ struct ClipSection: View {
                 .disabled(!model.speedRegions.isEmpty)
                 .opacity(model.speedRegions.isEmpty ? 1 : 0.45)
             if !model.speedRegions.isEmpty {
-                Text("Speed regions replace this overall rate while they last.")
+                Text(L("Speed regions replace this overall rate while they last."))
                     .captionType()
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -710,7 +718,7 @@ struct ClipSection: View {
             Button {
                 _ = model.addSpeedRegion(at: model.playhead)
                 commit()
-            } label: { Label("Add at playhead", systemImage: "plus") }
+            } label: { Label(L("Add at playhead"), systemImage: "plus") }
                 .buttonStyle(ActionButtonStyle(variant: .secondary, fullWidth: false))
 
             if model.speedRegions.isEmpty {
@@ -758,7 +766,7 @@ struct ClipSection: View {
                 Button(role: .destructive) {
                     model.deleteSelectedSpeedRegion()
                     commit()
-                } label: { Label("Delete region", systemImage: "trash") }
+                } label: { Label(L("Delete region"), systemImage: "trash") }
                     .buttonStyle(ActionButtonStyle(variant: .secondary, fullWidth: false))
             }
             .transition(.rise(reduce, distance: 6))

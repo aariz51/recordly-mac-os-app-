@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 // MARK: - Motion
 //
@@ -163,6 +164,58 @@ extension View {
     func captionType() -> some View {
         font(.system(size: 11))
             .tracking(0.1)
+    }
+
+    /// The rung below `captionType` — lane titles, tile subtitles, region badges.
+    ///
+    /// Four hand-typed sizes had grown in under 11pt (8.5, 9, 9.5, 10) for text
+    /// doing one job, which is the same drift the radius ladder exists to stop:
+    /// the eye reads sizes that almost match as a mistake it can't name. It is
+    /// also the size band where tracking matters most — small text needs the
+    /// letters opened up, and a raw `.font(.system(size: 9))` ships none.
+    func microType(_ weight: Font.Weight = .medium) -> some View {
+        font(.system(size: 9.5, weight: weight))
+            .tracking(0.25)
+    }
+}
+
+// MARK: - Cursor affordance
+
+/// Shows the horizontal-resize cursor while the pointer is over a draggable edge.
+///
+/// An edge that resizes and looks exactly like an edge that doesn't is a mapping
+/// failure — the cursor is the only thing that can say "this is a grip" without a
+/// label. `NSCursor` keeps a *stack*, and an unbalanced pop leaves the pointer
+/// stuck as a resize arrow for the rest of the session, so the push is tracked and
+/// popped exactly once — including when the view goes away mid-hover.
+private struct ResizeCursor: ViewModifier {
+    let vertical: Bool
+
+    @State private var pushed = false
+
+    func body(content: Content) -> some View {
+        content
+            .onHover { inside in
+                if inside, !pushed {
+                    pushed = true
+                    (vertical ? NSCursor.resizeUpDown : NSCursor.resizeLeftRight).push()
+                } else if !inside, pushed {
+                    pushed = false
+                    NSCursor.pop()
+                }
+            }
+            .onDisappear {
+                if pushed {
+                    pushed = false
+                    NSCursor.pop()
+                }
+            }
+    }
+}
+
+extension View {
+    func resizeCursor(vertical: Bool = false) -> some View {
+        modifier(ResizeCursor(vertical: vertical))
     }
 }
 
@@ -402,7 +455,7 @@ struct FeedbackLine: View {
             // shows two legible strings at once — which reads as a glitch, not a
             // change. A touch of blur through the swap fuses them into one.
             ZStack(alignment: .topLeading) {
-                Text(message)
+                Text(L(message))
                     .captionType()
                     .foregroundStyle(kind == .status ? .secondary : .primary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -516,13 +569,13 @@ struct ToggleRow: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Group {
                         if emphasis == .list {
-                            Text(title).titleType()
+                            Text(L(title)).titleType()
                         } else {
-                            Text(title).controlLabelType()
+                            Text(L(title)).controlLabelType()
                         }
                     }
                     if let subtitle {
-                        Text(subtitle)
+                        Text(L(subtitle))
                             .captionType()
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -611,7 +664,7 @@ struct SectionHeader: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title)
+            Text(L(title))
                 .eyebrowType()
                 .foregroundStyle(.secondary)
             Spacer(minLength: Space.s)
@@ -638,7 +691,7 @@ struct ControlLabel: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title)
+            Text(L(title))
                 .controlLabelType()
                 .foregroundStyle(.primary)
             Spacer(minLength: Space.s)

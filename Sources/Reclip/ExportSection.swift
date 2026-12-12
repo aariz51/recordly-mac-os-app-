@@ -70,7 +70,7 @@ struct ExportSection: View {
 
             ValueSlider(title: "Motion blur", value: $model.motionBlurAmount, range: 0...MotionBlur.maxAmount,
                         format: { $0 < 0.01 ? "Off" : String(format: "%.2f", $0) }, onCommit: {})
-            Text("Blends neighbouring frames as they are written, so fast pans read as motion rather than judder. Costs render time.")
+            Text(L("Blends neighbouring frames as they are written, so fast pans read as motion rather than judder. Costs render time."))
                 .captionType()
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -103,6 +103,11 @@ struct ExportSection: View {
 
     private var captionGroup: some View {
         VStack(alignment: .leading, spacing: Space.m) {
+            SectionHeader(title: "Destination")
+            ToggleRow(title: "Ask where to save",
+                      subtitle: "Otherwise the export is written beside the recording.",
+                      isOn: $model.chooseDestination, emphasis: .control)
+
             SectionHeader(title: "Sidecars")
             ToggleRow(title: "Write .srt and .vtt",
                       subtitle: model.captionCues.isEmpty
@@ -117,20 +122,20 @@ struct ExportSection: View {
     private var projectGroup: some View {
         VStack(alignment: .leading, spacing: Space.m) {
             SectionHeader(title: "Project", trailing: model.isDirty ? "Unsaved" : nil)
-            Text("A .reclip file stores every setting on this page, so the edit can be reopened later.")
+            Text(L("A .reclip file stores every setting on this page, so the edit can be reopened later."))
                 .captionType()
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: Space.s) {
                 Button {
                     save()
-                } label: { Label("Save", systemImage: "square.and.arrow.down") }
+                } label: { Label(L("Save"), systemImage: "square.and.arrow.down") }
                     .buttonStyle(ActionButtonStyle(variant: .secondary, fullWidth: false))
                     .keyboardShortcut("s", modifiers: .command)
 
                 Button {
                     load()
-                } label: { Label("Load", systemImage: "folder") }
+                } label: { Label(L("Load"), systemImage: "folder") }
                     .buttonStyle(ActionButtonStyle(variant: .secondary, fullWidth: false))
                     .disabled(!model.hasProjectOnDisk)
                 Spacer(minLength: 0)
@@ -180,21 +185,21 @@ struct ShortcutsHelp: View {
         VStack(alignment: .leading, spacing: Space.l) {
             HStack {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Keyboard shortcuts").displayType()
-                    Text("Timeline and editor controls")
+                    Text(L("Keyboard shortcuts")).displayType()
+                    Text(L("Timeline and editor controls"))
                         .captionType()
                         .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: Space.s)
-                Button("Customize", action: onCustomize)
+                Button(L("Customize"), action: onCustomize)
                     .buttonStyle(ActionButtonStyle(variant: .secondary, fullWidth: false))
-                    .help("Rebind the editing shortcuts")
+                    .help(L("Rebind the editing shortcuts"))
                 Button(action: onClose) {
                     Image(systemName: "xmark").font(.system(size: 11, weight: .bold))
                 }
                 .buttonStyle(ActionButtonStyle(variant: .quiet, fullWidth: false))
                 .keyboardShortcut(.escape, modifiers: [])
-                .accessibilityLabel("Close")
+                .accessibilityLabel(L("Close"))
             }
 
             VStack(alignment: .leading, spacing: Space.s) {
@@ -267,7 +272,7 @@ struct ShortcutsConfig: View {
         VStack(alignment: .leading, spacing: Space.l) {
             header
 
-            Text("Click a shortcut, then press the new combination. Esc cancels.")
+            Text(L("Click a shortcut, then press the new combination. Esc cancels."))
                 .captionType()
                 .foregroundStyle(.secondary)
 
@@ -286,7 +291,7 @@ struct ShortcutsConfig: View {
                 SectionHeader(title: "Fixed")
                 ForEach(Shortcuts.fixed, id: \.label) { f in
                     HStack {
-                        Text(f.label).captionType().foregroundStyle(.secondary)
+                        Text(L(f.label)).captionType().foregroundStyle(.secondary)
                         Spacer(minLength: Space.m)
                         Text(f.bindings.map { Shortcuts.formatBinding($0, isMac: true) }
                                 .joined(separator: "  /  "))
@@ -297,15 +302,15 @@ struct ShortcutsConfig: View {
             }
 
             HStack(spacing: Space.s) {
-                Button("Reset to defaults") {
+                Button(L("Reset to defaults")) {
                     draft = Shortcuts.defaults
                     conflict = nil
                 }
                 .buttonStyle(ActionButtonStyle(variant: .quiet, fullWidth: false))
                 Spacer(minLength: 0)
-                Button("Cancel", action: onClose)
+                Button(L("Cancel"), action: onClose)
                     .buttonStyle(ActionButtonStyle(variant: .secondary, fullWidth: false))
-                Button("Save") {
+                Button(L("Save")) {
                     onSave(draft)
                     onClose()
                 }
@@ -322,8 +327,8 @@ struct ShortcutsConfig: View {
     private var header: some View {
         HStack {
             VStack(alignment: .leading, spacing: 1) {
-                Text("Keyboard shortcuts").displayType()
-                Text("Rebind the editing actions")
+                Text(L("Keyboard shortcuts")).displayType()
+                Text(L("Rebind the editing actions"))
                     .captionType()
                     .foregroundStyle(.secondary)
             }
@@ -332,7 +337,7 @@ struct ShortcutsConfig: View {
                 Image(systemName: "xmark").font(.system(size: 11, weight: .bold))
             }
             .buttonStyle(ActionButtonStyle(variant: .quiet, fullWidth: false))
-            .accessibilityLabel("Close")
+            .accessibilityLabel(L("Close"))
         }
     }
 
@@ -344,9 +349,9 @@ struct ShortcutsConfig: View {
             conflict = nil
         } label: {
             HStack {
-                Text(label(action)).captionType()
+                Text(L(label(action))).captionType()
                 Spacer(minLength: Space.m)
-                Text(isCapturing ? "Press a key…" : Shortcuts.formatBinding(binding, isMac: true))
+                Text(isCapturing ? L("Press a key…") : Shortcuts.formatBinding(binding, isMac: true))
                     .font(.system(size: 10.5, weight: .semibold, design: .rounded))
                     .foregroundStyle(isCapturing ? Palette.accent : .primary)
                     .padding(.horizontal, 6)

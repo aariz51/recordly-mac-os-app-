@@ -69,6 +69,9 @@ struct CursorStyle: Equatable {
     var clickEffectScale: Double = 1.0
     var clickEffectOpacity: Double = 1.0
     var clickEffectDurationMs: Double = 600
+    /// Replays the recorded path once it runs out, instead of parking the pointer at the
+    /// last sample — useful when the cursor track is shorter than the clip.
+    var loop: Bool = false
 }
 
 enum CursorRenderer {

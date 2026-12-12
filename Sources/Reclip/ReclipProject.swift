@@ -73,6 +73,7 @@ struct ReclipProject: Codable, Equatable {
         var clickEffectScale = 1.0
         var clickEffectOpacity = 1.0
         var clickEffectDurationMs = 600.0
+        var loop = false
     }
     struct CueDTO: Codable, Equatable { var text: String; var start: Double; var end: Double }
 
@@ -87,6 +88,8 @@ struct ReclipProject: Codable, Equatable {
         var cornerRadiusFraction = 0.02
         var animation = CaptionAnimation.fade.rawValue
         var animationDuration = 0.22
+        var karaoke = false
+        var karaokeRGBA: [Double] = [1.0, 0.82, 0.25, 1.0]
     }
 
     struct BG: Codable, Equatable {
@@ -210,7 +213,8 @@ struct ReclipProject: Codable, Equatable {
                               clickEffectRGB: cursorStyle.clickEffectRGB,
                               clickEffectScale: cursorStyle.clickEffectScale,
                               clickEffectOpacity: cursorStyle.clickEffectOpacity,
-                              clickEffectDurationMs: cursorStyle.clickEffectDurationMs),
+                              clickEffectDurationMs: cursorStyle.clickEffectDurationMs,
+                              loop: cursorStyle.loop),
             captionCues: captionCues.map { CueDTO(text: $0.text, start: $0.start, end: $0.end) },
             captionsEnabled: captionsEnabled,
             captionStyle: CaptionStyleDTO(fontFraction: captionSettings.fontFraction,
@@ -221,7 +225,9 @@ struct ReclipProject: Codable, Equatable {
                                           backgroundOpacity: captionSettings.backgroundOpacity,
                                           cornerRadiusFraction: captionSettings.cornerRadiusFraction,
                                           animation: captionSettings.animation.rawValue,
-                                          animationDuration: captionSettings.animationDuration),
+                                          animationDuration: captionSettings.animationDuration,
+                                          karaoke: captionSettings.karaoke,
+                                          karaokeRGBA: captionSettings.karaokeRGBA),
             trimStart: trimStart, trimEnd: trimEnd, speed: speed, speedRegions: speedRegions,
             keepRanges: keepRanges.map { [$0.lowerBound, $0.upperBound] })
     }
@@ -281,6 +287,8 @@ struct ReclipProject: Codable, Equatable {
         s.cornerRadiusFraction = captionStyle.cornerRadiusFraction
         s.animation = CaptionAnimation(rawValue: captionStyle.animation) ?? .fade
         s.animationDuration = captionStyle.animationDuration
+        s.karaoke = captionStyle.karaoke
+        s.karaokeRGBA = captionStyle.karaokeRGBA
         return s
     }
 
@@ -341,6 +349,7 @@ struct ReclipProject: Codable, Equatable {
         cs.clickEffectScale = cursor.clickEffectScale
         cs.clickEffectOpacity = cursor.clickEffectOpacity
         cs.clickEffectDurationMs = cursor.clickEffectDurationMs
+        cs.loop = cursor.loop
         return cs
     }
 
@@ -481,6 +490,7 @@ extension ReclipProject.CursorDTO {
         clickEffectScale = try fallback(c, .clickEffectScale, 1.0)
         clickEffectOpacity = try fallback(c, .clickEffectOpacity, 1.0)
         clickEffectDurationMs = try fallback(c, .clickEffectDurationMs, 600.0)
+        loop = try fallback(c, .loop, false)
     }
 }
 
@@ -496,6 +506,8 @@ extension ReclipProject.CaptionStyleDTO {
         cornerRadiusFraction = try fallback(c, .cornerRadiusFraction, 0.02)
         animation = try fallback(c, .animation, CaptionAnimation.fade.rawValue)
         animationDuration = try fallback(c, .animationDuration, 0.22)
+        karaoke = try fallback(c, .karaoke, false)
+        karaokeRGBA = try fallback(c, .karaokeRGBA, [1.0, 0.82, 0.25, 1.0])
     }
 }
 

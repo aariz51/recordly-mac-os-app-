@@ -641,3 +641,299 @@ final class ShortcutStoreTests: XCTestCase {
                                             forAction: .addZoom, config: Shortcuts.defaults))
     }
 }
+
+/// Timeline viewport math (zoom/pan) and the waveform peak reduction.
+final class TimelineViewportTests: XCTestCase {
+
+    func testFitShowsTheWholeClip() {
+        let v = TimelineViewport()
+        XCTAssertEqual(v.span(duration: 10), 10, accuracy: 1e-9)
+        XCTAssertEqual(v.fraction(ofTime: 0, duration: 10), 0, accuracy: 1e-9)
+        XCTAssertEqual(v.fraction(ofTime: 10, duration: 10), 1, accuracy: 1e-9)
+    }
+
+    func testZoomHalvesTheVisibleSpan() {
+        var v = TimelineViewport()
+        v = v.zoomed(by: 2, anchorFraction: 0, duration: 10)
+        XCTAssertEqual(v.span(duration: 10), 5, accuracy: 1e-9)
+    }
+
+    func testZoomKeepsTheAnchoredInstantUnderThePointer() {
+        // The whole point of anchored zoom: the time under the pointer must not move.
+        let v = TimelineViewport()
+        let anchor = 0.25
+        let before = v.time(atFraction: anchor, duration: 20)
+        let zoomed = v.zoomed(by: 4, anchorFraction: anchor, duration: 20)
+        XCTAssertEqual(zoomed.time(atFraction: anchor, duration: 20), before, accuracy: 1e-9)
+    }
+
+    func testViewportNeverShowsPastEitherEnd() {
+        var v = TimelineViewport(zoom: 4, start: -5)
+        v = v.clamped(duration: 20)
+        XCTAssertEqual(v.start, 0, accuracy: 1e-9)
+
+        v = TimelineViewport(zoom: 4, start: 999).clamped(duration: 20)
+        // 4× of 20s shows 5s, so the furthest the left edge can go is 15s.
+        XCTAssertEqual(v.start, 15, accuracy: 1e-9)
+    }
+
+    func testZoomIsClampedToItsRange() {
+        let inTooFar = TimelineViewport().zoomed(by: 10_000, anchorFraction: 0.5, duration: 10)
+        XCTAssertEqual(inTooFar.zoom, TimelineViewport.maxZoom, accuracy: 1e-9)
+        let outTooFar = TimelineViewport().zoomed(by: 0.0001, anchorFraction: 0.5, duration: 10)
+        XCTAssertEqual(outTooFar.zoom, TimelineViewport.minZoom, accuracy: 1e-9)
+    }
+
+    func testPanMovesByAFractionOfTheVisibleSpan() {
+        let v = TimelineViewport(zoom: 4, start: 0)      // 5s visible of 20s
+        let panned = v.panned(byFractionOfSpan: 0.5, duration: 20)
+        XCTAssertEqual(panned.start, 2.5, accuracy: 1e-9)
+    }
+
+    func testPanDoesNothingWhenTheWholeClipIsVisible() {
+        let v = TimelineViewport()
+        XCTAssertEqual(v.panned(byFractionOfSpan: 5, duration: 20).start, 0, accuracy: 1e-9)
+    }
+
+    func testTimeAndFractionRoundTrip() {
+        let v = TimelineViewport(zoom: 3, start: 4)
+        for f in [0.0, 0.25, 0.5, 1.0] {
+            let t = v.time(atFraction: f, duration: 30)
+            XCTAssertEqual(v.fraction(ofTime: t, duration: 30), f, accuracy: 1e-9)
+        }
+    }
+
+    func testScrollToRevealBringsAnOffscreenTimeIntoView() {
+        let v = TimelineViewport(zoom: 4, start: 0)      // showing 0…5s of 20s
+        let revealed = v.scrolledToReveal(12, duration: 20)
+        let f = revealed.fraction(ofTime: 12, duration: 20)
+        XCTAssertTrue((0...1).contains(f), "12s should be visible, got fraction \(f)")
+    }
+
+    func testScrollToRevealLeavesAVisibleTimeAlone() {
+        let v = TimelineViewport(zoom: 4, start: 0)
+        XCTAssertEqual(v.scrolledToReveal(2.5, duration: 20).start, 0, accuracy: 1e-9)
+    }
+
+    // MARK: Waveform peaks
+
+    func testPeakReductionKeepsTheLoudestSamplePerBlock() {
+        // Four blocks, each with one obvious peak.
+        let channel: [Float] = [0.1, 0.9, 0.2, 0.05, 0.3, 0.4, 0.7, 0.1]
+        let peaks = AudioPeaks.reduce(channels: [channel], count: 4)
+        XCTAssertEqual(peaks.count, 4)
+        XCTAssertEqual(peaks[0], 0.9, accuracy: 1e-6)
+        XCTAssertEqual(peaks[1], 0.2, accuracy: 1e-6)
+        XCTAssertEqual(peaks[2], 0.4, accuracy: 1e-6)
+        XCTAssertEqual(peaks[3], 0.7, accuracy: 1e-6)
+    }
+
+    func testPeakReductionUsesMagnitudeSoNegativeSwingsCount() {
+        let peaks = AudioPeaks.reduce(channels: [[-0.8, 0.1]], count: 1)
+        XCTAssertEqual(peaks[0], 0.8, accuracy: 1e-6)
+    }
+
+    func testPeakReductionHandlesMoreSlotsThanSamples() {
+        let peaks = AudioPeaks.reduce(channels: [[0.5, 0.25]], count: 8)
+        XCTAssertEqual(peaks.count, 8, "every slot is filled even when samples are scarce")
+        XCTAssertTrue(peaks.allSatisfy { $0 >= 0 && $0 <= 1 })
+    }
+
+    func testEmptyInputProducesNoPeaks() {
+        XCTAssertTrue(AudioPeaks.reduce(channels: [], count: 16).isEmpty)
+        XCTAssertTrue(AudioPeaks.reduce(channels: [[]], count: 16).isEmpty)
+        XCTAssertTrue(AudioPeaks.reduce(channels: [[0.5]], count: 0).isEmpty)
+    }
+
+    func testValueAtFractionSpansTheEnvelope() {
+        let p = AudioPeaks(values: [0, 0.5, 1], duration: 3)
+        XCTAssertEqual(p.value(atFraction: 0), 0, accuracy: 1e-6)
+        XCTAssertEqual(p.value(atFraction: 0.5), 0.5, accuracy: 1e-6)
+        XCTAssertEqual(p.value(atFraction: 1.0), 1, accuracy: 1e-6)
+        // Out-of-range reads clamp rather than trap.
+        XCTAssertEqual(p.value(atFraction: -1), 0, accuracy: 1e-6)
+        XCTAssertEqual(p.value(atFraction: 9), 1, accuracy: 1e-6)
+    }
+}
+
+/// Karaoke word highlighting: which word is lit, and that it reaches the frame.
+final class KaraokeCaptionTests: XCTestCase {
+
+    private func words(_ text: String, _ start: Double, _ end: Double) -> [CaptionWord] {
+        CaptionEditing.buildWords(text: text, startMs: start * 1000, endMs: end * 1000)
+    }
+
+    func testSpokenIndexWalksTheWordsInOrder() {
+        let w = words("one two three four", 0, 4)
+        XCTAssertEqual(w.count, 4)
+        XCTAssertEqual(CaptionRenderer.spokenIndex(words: w, timeMs: 500), 0)
+        XCTAssertEqual(CaptionRenderer.spokenIndex(words: w, timeMs: 1500), 1)
+        XCTAssertEqual(CaptionRenderer.spokenIndex(words: w, timeMs: 2500), 2)
+        XCTAssertEqual(CaptionRenderer.spokenIndex(words: w, timeMs: 3500), 3)
+    }
+
+    func testNothingIsLitBeforeTheCueStarts() {
+        let w = words("hello there", 2, 4)
+        XCTAssertNil(CaptionRenderer.spokenIndex(words: w, timeMs: 100))
+    }
+
+    func testTheLastWordStaysLitToTheEnd() {
+        // Otherwise the line goes dark on its final beat, which reads as a glitch.
+        let w = words("hello there", 0, 2)
+        XCTAssertEqual(CaptionRenderer.spokenIndex(words: w, timeMs: 5000), w.count - 1)
+    }
+
+    func testEmptyWordsHighlightNothing() {
+        XCTAssertNil(CaptionRenderer.spokenIndex(words: [], timeMs: 100))
+    }
+
+    /// The highlight has to actually reach the rendered frame, and only when it is on.
+    func testKaraokeChangesTheRenderedCaption() {
+        let base = CIImage(color: CIColor(red: 0, green: 0, blue: 0))
+            .cropped(to: CGRect(x: 0, y: 0, width: 800, height: 400))
+        let cue = CaptionCue(text: "alpha beta gamma delta", start: 0, end: 4)
+
+        var plain = CaptionSettings()
+        plain.enabled = true
+        plain.animation = .off
+        var lit = plain
+        lit.karaoke = true
+        lit.karaokeRGBA = [1, 0, 0, 1]      // pure red, unmistakable against white text
+
+        func bytes(_ img: CIImage) -> [UInt8] {
+            let ctx = CIContext()
+            var buf = [UInt8](repeating: 0, count: 800 * 400 * 4)
+            ctx.render(img, toBitmap: &buf, rowBytes: 800 * 4,
+                       bounds: CGRect(x: 0, y: 0, width: 800, height: 400),
+                       format: .RGBA8, colorSpace: CGColorSpaceCreateDeviceRGB())
+            return buf
+        }
+
+        let a = bytes(CaptionRenderer.composite(base: base, canvas: CGSize(width: 800, height: 400),
+                                                cues: [cue], time: 0.5, settings: lit))
+        let b = bytes(CaptionRenderer.composite(base: base, canvas: CGSize(width: 800, height: 400),
+                                                cues: [cue], time: 0.5, settings: plain))
+        var diff = 0
+        for i in stride(from: 0, to: a.count, by: 4) where a[i] != b[i] || a[i + 1] != b[i + 1] { diff += 1 }
+        XCTAssertGreaterThan(diff, 20, "the highlighted word should differ from plain text")
+
+        // A later moment lights a different word, so the frame changes again.
+        let later = bytes(CaptionRenderer.composite(base: base, canvas: CGSize(width: 800, height: 400),
+                                                    cues: [cue], time: 3.5, settings: lit))
+        var moved = 0
+        for i in stride(from: 0, to: a.count, by: 4) where a[i + 1] != later[i + 1] { moved += 1 }
+        XCTAssertGreaterThan(moved, 20, "the highlight should move to a later word")
+    }
+
+    func testKaraokeSettingsRoundTripThroughAProject() throws {
+        var captions = CaptionSettings()
+        captions.enabled = true
+        captions.karaoke = true
+        captions.karaokeRGBA = [0.1, 0.9, 0.4, 1]
+
+        let project = ReclipProject.capture(
+            source: URL(fileURLWithPath: "/tmp/clip.mp4"), style: StyleOptions(),
+            zoom: ZoomTimeline(), webcam: WebcamSettings(), annotations: [],
+            trimStart: 0, trimEnd: 1, speed: 1,
+            captionCues: [CaptionCue(text: "hi", start: 0, end: 1)],
+            captionsEnabled: true, captionSettings: captions)
+
+        let url = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("reclip-karaoke-\(UUID().uuidString).reclip")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try project.save(to: url)
+
+        let loaded = try ReclipProject.load(from: url).captionSettingsValue()
+        XCTAssertTrue(loaded.karaoke)
+        XCTAssertEqual(loaded.karaokeRGBA, [0.1, 0.9, 0.4, 1])
+    }
+}
+
+/// Cursor path looping, recents, and the export destination flag.
+final class RemainingParityTests: XCTestCase {
+
+    func testLoopingReplaysThePathPastTheEndOfTheTrack() {
+        // A 1s track over a 3s clip: without looping the pointer parks at the last sample.
+        var track = CursorTrack()
+        track.samples = stride(from: 0.0, through: 1.0, by: 1.0 / 30).map {
+            CursorSample(t: $0, x: 0.1 + 0.8 * $0, y: 0.5)
+        }
+        var style = CursorStyle(); style.enabled = true; style.smoothing = 0
+
+        var parked = style; parked.loop = false
+        let still = SmoothedCursorTrack.build(track: track, style: parked, duration: 3.0)
+        XCTAssertEqual(still.sample(at: 1.5)!.x, still.sample(at: 2.5)!.x, accuracy: 0.01,
+                       "without looping the pointer holds its last position")
+
+        var looped = style; looped.loop = true
+        let repeating = SmoothedCursorTrack.build(track: track, style: looped, duration: 3.0)
+        XCTAssertNotEqual(repeating.sample(at: 1.5)!.x, repeating.sample(at: 1.9)!.x,
+                          accuracy: 0.01, "a looped path keeps moving past the track's end")
+        // One full period later the path is back near where it was.
+        XCTAssertEqual(repeating.sample(at: 1.5)!.x, repeating.sample(at: 2.5)!.x, accuracy: 0.05)
+    }
+
+    func testLoopSurvivesAProjectRoundTrip() throws {
+        var style = CursorStyle(); style.enabled = true; style.loop = true
+        let project = ReclipProject.capture(
+            source: URL(fileURLWithPath: "/tmp/clip.mp4"), style: StyleOptions(),
+            zoom: ZoomTimeline(), webcam: WebcamSettings(), annotations: [],
+            trimStart: 0, trimEnd: 1, speed: 1, cursorStyle: style)
+        let url = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("reclip-loop-\(UUID().uuidString).reclip")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try project.save(to: url)
+        XCTAssertTrue(try ReclipProject.load(from: url).cursorStyleValue().loop)
+    }
+
+    @MainActor
+    func testRecentsAreMostRecentFirstDeduplicatedAndCapped() throws {
+        let recents = RecentProjects()
+        recents.clear()
+        defer { recents.clear() }
+
+        // Real files, since the list drops entries that no longer exist.
+        let dir = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("reclip-recents-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        var made: [URL] = []
+        for i in 0..<12 {
+            let u = dir.appendingPathComponent("clip\(i).mp4")
+            try Data("x".utf8).write(to: u)
+            made.append(u)
+            recents.remember(u)
+        }
+        XCTAssertEqual(recents.urls.count, 8, "the list is capped")
+        XCTAssertEqual(recents.urls.first, made.last, "most recent first")
+
+        // Re-remembering an existing entry moves it to the front without duplicating.
+        recents.remember(made[11])
+        XCTAssertEqual(recents.urls.first, made[11])
+        XCTAssertEqual(Set(recents.urls.map(\.path)).count, recents.urls.count)
+    }
+
+    @MainActor
+    func testRecentsDropEntriesThatNoLongerExist() throws {
+        let recents = RecentProjects()
+        recents.clear()
+        defer { recents.clear() }
+
+        let url = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("reclip-gone-\(UUID().uuidString).mp4")
+        try Data("x".utf8).write(to: url)
+        recents.remember(url)
+        XCTAssertEqual(recents.urls.count, 1)
+
+        try FileManager.default.removeItem(at: url)
+        recents.reload()
+        XCTAssertTrue(recents.urls.isEmpty, "a deleted clip should not be offered")
+    }
+
+    func testThemeMapsToAnAppearance() {
+        XCTAssertNil(AppTheme.system.appearance, "System means: don't override")
+        XCTAssertEqual(AppTheme.light.appearance?.name, .aqua)
+        XCTAssertEqual(AppTheme.dark.appearance?.name, .darkAqua)
+    }
+}

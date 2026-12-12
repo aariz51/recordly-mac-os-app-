@@ -176,7 +176,7 @@ struct TrimBar: View {
                 }
             }
             .accessibilityElement()
-            .accessibilityLabel(which == .start ? "Trim start" : "Trim end")
+            .accessibilityLabel(which == .start ? L("Trim start") : L("Trim end"))
             .accessibilityValue(Self.timeLabel(which == .start ? start : end))
             .accessibilityAdjustableAction { direction in
                 let step = max(duration / 100, 0.1)

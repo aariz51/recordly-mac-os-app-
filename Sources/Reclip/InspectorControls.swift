@@ -32,7 +32,7 @@ struct ColorRow: View {
 
     var body: some View {
         HStack {
-            Text(title)
+            Text(L(title))
                 .controlLabelType()
             Spacer(minLength: Space.s)
             ColorPicker("", selection: Binding(
@@ -65,7 +65,7 @@ struct SegmentedRow<T: Hashable & Identifiable>: View {
             ControlLabel(title: title)
             Picker("", selection: Binding(get: { selection },
                                           set: { selection = $0; onCommit() })) {
-                ForEach(options) { Text(label($0)).tag($0) }
+                ForEach(options) { Text(L(label($0))).tag($0) }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -84,11 +84,11 @@ struct MenuRow<T: Hashable & Identifiable>: View {
 
     var body: some View {
         HStack {
-            Text(title).controlLabelType()
+            Text(L(title)).controlLabelType()
             Spacer(minLength: Space.s)
             Picker("", selection: Binding(get: { selection },
                                           set: { selection = $0; onCommit() })) {
-                ForEach(options) { Text(label($0)).tag($0) }
+                ForEach(options) { Text(L(label($0))).tag($0) }
             }
             .labelsHidden()
             .frame(maxWidth: 150)
@@ -154,6 +154,8 @@ struct FocusPad: View {
     var aspect: CGFloat = 16.0 / 9.0
     var onCommit: () -> Void
 
+    @State private var dragging = false
+
     var body: some View {
         GeometryReader { geo in
             let size = geo.size
@@ -175,11 +177,17 @@ struct FocusPad: View {
                 }
                 .stroke(Color.primary.opacity(0.08), lineWidth: 1)
 
+                // The pad answers on pointer-down, so the dot has to say it was
+                // heard on the same frame — the press swell is the only feedback
+                // available on a control with no chrome to highlight.
                 Circle()
                     .fill(Palette.accent)
                     .frame(width: 10, height: 10)
                     .overlay(Circle().strokeBorder(.white.opacity(0.9), lineWidth: 1.5))
-                    .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
+                    .shadow(color: .black.opacity(dragging ? 0.45 : 0.35),
+                            radius: dragging ? 5 : 3, y: 1)
+                    .scaleEffect(dragging ? 1.3 : 1)
+                    .animation(Motion.press, value: dragging)
                     .position(x: CGFloat(focus.x) * size.width,
                               y: CGFloat(focus.y) * size.height)
             }
@@ -187,14 +195,15 @@ struct FocusPad: View {
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { v in
+                        dragging = true
                         focus = CGPoint(x: min(max(v.location.x / size.width, 0), 1),
                                         y: min(max(v.location.y / size.height, 0), 1))
                     }
-                    .onEnded { _ in onCommit() }
+                    .onEnded { _ in dragging = false; onCommit() }
             )
         }
         .aspectRatio(aspect, contentMode: .fit)
-        .accessibilityLabel("Zoom focus point")
+        .accessibilityLabel(L("Zoom focus point"))
         .accessibilityValue("\(Int(focus.x * 100)) percent across, \(Int(focus.y * 100)) percent down")
     }
 }
@@ -228,9 +237,18 @@ struct CropPad: View {
 
                 // The kept region, bright against the dimmed remainder.
                 Rectangle()
-                    .fill(Palette.accent.opacity(0.16))
+                    .fill(Palette.accent.opacity(activeEdge == nil ? 0.16 : 0.22))
                     .frame(width: max(rect.width, 1), height: max(rect.height, 1))
-                    .overlay(Rectangle().strokeBorder(Palette.accent, lineWidth: 1.5))
+                    .overlay(Rectangle().strokeBorder(Palette.accent,
+                                                      lineWidth: activeEdge == nil ? 1.5 : 2))
+                    // Four edges that resize and look exactly like a drawn outline
+                    // is a control whose only instruction is a guess. The grips
+                    // name the handles, and each carries the cursor for its axis.
+                    .overlay(alignment: .top) { cropGrip(vertical: true) }
+                    .overlay(alignment: .bottom) { cropGrip(vertical: true) }
+                    .overlay(alignment: .leading) { cropGrip(vertical: false) }
+                    .overlay(alignment: .trailing) { cropGrip(vertical: false) }
+                    .animation(Motion.hover, value: activeEdge)
                     .offset(x: rect.minX, y: rect.minY)
             }
             .clipShape(RoundedRectangle(cornerRadius: Radius.inset, style: .continuous))
@@ -248,7 +266,17 @@ struct CropPad: View {
             )
         }
         .aspectRatio(aspect, contentMode: .fit)
-        .accessibilityLabel("Crop region")
+        .accessibilityLabel(L("Crop region"))
+    }
+
+    /// The grip drawn on one edge of the kept region.
+    @ViewBuilder
+    private func cropGrip(vertical: Bool) -> some View {
+        Capsule()
+            .fill(Palette.accent)
+            .frame(width: vertical ? 16 : 3, height: vertical ? 3 : 16)
+            .contentShape(Rectangle().inset(by: -5))
+            .resizeCursor(vertical: vertical)
     }
 
     private func nearestEdge(to p: CGPoint, in size: CGSize, rect: CGRect) -> Edge {
@@ -293,7 +321,7 @@ struct LevelMeter: View {
             }
         }
         .animation(Motion.hover, value: level)
-        .accessibilityLabel("Input level")
+        .accessibilityLabel(L("Input level"))
         .accessibilityValue("\(Int(level)) percent")
     }
 
@@ -326,7 +354,7 @@ struct AdvancedGroup<Content: View>: View {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 9, weight: .bold))
                         .rotationEffect(.degrees(open ? 90 : 0))
-                    Text(title).controlLabelType()
+                    Text(L(title)).controlLabelType()
                     Spacer(minLength: 0)
                 }
                 .foregroundStyle(.secondary)
@@ -363,8 +391,8 @@ struct SectionRail: View {
                     VStack(spacing: 3) {
                         Image(systemName: s.symbol)
                             .font(.system(size: 14, weight: .medium))
-                        Text(s.title)
-                            .font(.system(size: 9, weight: .medium))
+                        Text(L(s.title))
+                            .microType()
                     }
                     .foregroundStyle(section == s ? Palette.accent : .secondary)
                     .frame(maxWidth: .infinity)
@@ -381,6 +409,10 @@ struct SectionRail: View {
             }
             Spacer(minLength: 0)
         }
+        // Moving between sections is a colour and fill swap, not an entrance —
+        // the same kind of change as hover, so it takes the same curve. Unanimated
+        // it snapped, which is the one transition in the rail the eye is on.
+        .animation(Motion.hover, value: section)
         .padding(.vertical, Space.s)
         .padding(.horizontal, 5)
         .frame(width: 62)
@@ -406,9 +438,9 @@ struct ActionRow: View {
     var body: some View {
         HStack(spacing: Space.s) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(title).controlLabelType()
+                Text(L(title)).controlLabelType()
                 if let subtitle {
-                    Text(subtitle)
+                    Text(L(subtitle))
                         .captionType()
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -421,7 +453,7 @@ struct ActionRow: View {
                 } else if let symbol {
                     Label(actionTitle, systemImage: symbol)
                 } else {
-                    Text(actionTitle)
+                    Text(L(actionTitle))
                 }
             }
             .buttonStyle(ActionButtonStyle(variant: .secondary, fullWidth: false))
@@ -440,7 +472,7 @@ struct EmptyHint: View {
             Image(systemName: symbol)
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
-            Text(message)
+            Text(L(message))
                 .captionType()
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

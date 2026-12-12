@@ -126,17 +126,17 @@ struct CountdownOverlay: View {
                     .foregroundStyle(.white)
                     .contentTransition(.numericText(countsDown: true))
                     .animation(Motion.enter(reduce), value: remaining)
-                Text("Recording starts in a moment")
+                Text(L("Recording starts in a moment"))
                     .captionType()
                     .foregroundStyle(.white.opacity(0.75))
-                Button("Cancel", action: onCancel)
+                Button(L("Cancel"), action: onCancel)
                     .buttonStyle(ActionButtonStyle(variant: .secondary, fullWidth: false))
                     .keyboardShortcut(.escape, modifiers: [])
             }
         }
         .transition(.opacity)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Recording starts in \(remaining) seconds")
+        .accessibilityLabel(L("Recording starts in %d seconds", remaining))
     }
 }
 
@@ -159,22 +159,22 @@ struct PermissionRow: View {
                 .foregroundStyle(color)
                 .frame(width: 18)
             VStack(alignment: .leading, spacing: 1) {
-                Text(title).controlLabelType()
-                Text(detail)
+                Text(L(title)).controlLabelType()
+                Text(L(detail))
                     .captionType()
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: Space.s)
             if status != .authorized {
-                Button("Open") {
+                Button(L("Open")) {
                     if let url = URL(string: settingsURL) { NSWorkspace.shared.open(url) }
                 }
                 .buttonStyle(ActionButtonStyle(variant: .secondary, fullWidth: false))
             }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(title): \(status == .authorized ? "granted" : "not granted")")
+        .accessibilityLabel("\(L(title)): \(L(status == .authorized ? "granted" : "not granted"))")
     }
 
     private var symbol: String {
@@ -183,4 +183,51 @@ struct PermissionRow: View {
     private var color: Color {
         status == .authorized ? Palette.success : Palette.warning
     }
+}
+
+// MARK: - Appearance
+//
+// macOS apps follow the system appearance, which is right by default. But an editor is
+// judged against its own canvas: a light desktop can make a dark-backgrounded export look
+// wrong, and vice versa. Recordly ships a theme switch, so this is the native equivalent —
+// an override that still offers "System" as the default.
+
+enum AppTheme: String, CaseIterable, Identifiable {
+    case system, light, dark
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .system: return "System"
+        case .light: return "Light"
+        case .dark: return "Dark"
+        }
+    }
+    var appearance: NSAppearance? {
+        switch self {
+        case .system: return nil
+        case .light: return NSAppearance(named: .aqua)
+        case .dark: return NSAppearance(named: .darkAqua)
+        }
+    }
+}
+
+@MainActor
+final class ThemePreference: ObservableObject {
+    private static let key = "reclip.theme"
+
+    @Published var theme: AppTheme {
+        didSet {
+            UserDefaults.standard.set(theme.rawValue, forKey: Self.key)
+            apply()
+        }
+    }
+
+    init() {
+        theme = AppTheme(rawValue: UserDefaults.standard.string(forKey: Self.key) ?? "") ?? .system
+        apply()
+    }
+
+    /// Setting it on the application covers every window, including the editor's AppKit-
+    /// hosted one, which a SwiftUI `.preferredColorScheme` would miss.
+    func apply() { NSApp?.appearance = theme.appearance }
 }

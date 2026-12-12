@@ -50,9 +50,13 @@ struct SmoothedCursorTrack: Equatable {
         var out: [CursorMotionSample] = []
         out.reserveCapacity(Int(duration / step) + 2)
         var prevX = 0.0, prevY = 0.0
+        // Looping wraps the sample time back into the track's own span, so the path
+        // repeats rather than freezing on its final sample.
+        let trackEnd = track.samples.last?.t ?? 0
         var t = 0.0
         while t <= duration + 1e-9 {
-            guard let target = track.interpolated(at: t) else { break }
+            let sampleTime = (style.loop && trackEnd > 0.001) ? t.truncatingRemainder(dividingBy: trackEnd) : t
+            guard let target = track.interpolated(at: sampleTime) else { break }
             let x = MotionSmoothing.stepSpring(&sx, target: target.x, deltaMs: deltaMs, config: config)
             let y = MotionSmoothing.stepSpring(&sy, target: target.y, deltaMs: deltaMs, config: config)
 
